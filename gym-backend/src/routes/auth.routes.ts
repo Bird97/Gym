@@ -1,0 +1,111 @@
+import { Router } from "express";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import { body, validationResult } from "express-validator";
+import db from "../database";
+
+const router = Router();
+
+// Login
+router.post(
+  "/login",
+  [
+    body("email").isEmail().withMessage("Email inválido"),
+    body("password").notEmpty().withMessage("Contraseña requerida"),
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+
+    const { email, password } = req.body;
+    db.get(
+      "SELECT * FROM users WHERE email = ?",
+      [email],
+      async (err, user: any) => {
+        if (err) {
+          return res.status(500).json({ message: "Error en la base de datos" });
+        }
+
+        if (!user) {
+          return res.status(401).json({ message: "Credenciales inválidas" });
+        }
+
+        const isValidPassword = await bcrypt.compare(password, user.password);
+        if (!isValidPassword) {
+          return res.status(401).json({ message: "Credenciales inválidas" });
+        }
+
+        const token = jwt.sign(
+          {
+            id: user.id,
+            username: user.username,
+            email: user.email,
+            role: user.role,
+          },
+          process.env.JWT_SECRET || "default_secret",
+          { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
+        );
+
+        res.json({
+          token,
+          user: {
+            id: user.id,
+            username: user.username,
+            email: user.email,
+            role: user.role,
+          },
+        });
+      }
+    );
+  }
+);
+
+// Register (solo para crear usuarios admin)
+router.post(
+  "/register",
+  [
+    body("username").notEmpty().withMessage("Username requerido"),
+    body("email").isEmail().withMessage("Email inválido"),
+    body("password")
+      .isLength({ min: 6 })
+      .withMessage("Contraseña debe tener al menos 6 caracteres"),
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+
+    const { username, email, password, role = "admin" } = req.body;
+
+    try {
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      db.run(
+        "INSERT INTO users (username, email, password, role) VALUES (?, ?, ?, ?)",
+        [username, email, hashedPassword, role],
+        function (err) {
+          if (err) {
+            if (err.message.includes("UNIQUE")) {
+              return res
+                .status(400)
+                .json({ error: "Usuario o email ya existe" });
+            }
+            return res.status(500).json({ error: "Error al crear usuario" });
+          }
+
+          res.status(201).json({
+            message: "Usuario creado exitosamente",
+            userId: this.lastID,
+          });
+        }
+      );
+    } catch (error) {
+      res.status(500).json({ error: "Error al procesar la solicitud" });
+    }
+  }
+);
+
+export default router;
