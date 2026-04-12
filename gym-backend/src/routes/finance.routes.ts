@@ -1,191 +1,281 @@
-import { Router } from "express";
-import db from "../database";
+import { Router, Request, Response } from "express";
+import { body, validationResult } from "express-validator";
+import pool from "../database";
 import { authenticateToken } from "../middlewares/auth.middleware";
 
 const router = Router();
+
+// Todas las rutas requieren autenticación
 router.use(authenticateToken);
 
-// GET - Obtener todas las transacciones
-router.get("/transactions", (req, res) => {
-  const { type, category, start_date, end_date } = req.query;
+/**
+ * @openapi
+ * /api/finance/transactions:
+ *   get:
+ *     summary: Obtener transacciones con filtros
+ *     tags:
+ *       - Finanzas
+ *     parameters:
+ *       - in: query
+ *         name: type
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: category
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: start_date
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: end_date
+ *         schema:
+ *           type: string
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Lista de transacciones
+ */
+// GET - Obtener transacciones con filtros
+router.get("/transactions", async (req: Request, res: Response) => {
+  try {
+    const { type, category, start_date, end_date } = req.query;
 
-  let query = "SELECT * FROM transactions WHERE 1=1";
-  const params: any[] = [];
+    let query = "SELECT * FROM transactions WHERE TRUE";
+    const params: any[] = [];
+    let paramCount = 1;
 
-  if (type) {
-    query += " AND type = ?";
-    params.push(type);
-  }
-
-  if (category) {
-    query += " AND category = ?";
-    params.push(category);
-  }
-
-  if (start_date) {
-    query += " AND transaction_date >= ?";
-    params.push(start_date);
-  }
-
-  if (end_date) {
-    query += " AND transaction_date <= ?";
-    params.push(end_date);
-  }
-
-  query += " ORDER BY transaction_date DESC, created_at DESC";
-
-  db.all(query, params, (err, rows) => {
-    if (err) {
-      return res.status(500).json({ error: "Database error" });
+    if (type) {
+      query += ` AND type = $${paramCount}`;
+      params.push(type);
+      paramCount++;
     }
-    res.json(rows);
-  });
+
+    if (category) {
+      query += ` AND category = $${paramCount}`;
+      params.push(category);
+      paramCount++;
+    }
+
+    if (start_date) {
+      query += ` AND transaction_date >= $${paramCount}`;
+      params.push(start_date);
+      paramCount++;
+    }
+
+    if (end_date) {
+      query += ` AND transaction_date <= $${paramCount}`;
+      params.push(end_date);
+      paramCount++;
+    }
+
+    query += " ORDER BY transaction_date DESC";
+
+    const result = await pool.query(query, params);
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al obtener transacciones" });
+  }
 });
 
-// POST - Registrar transacción
-router.post("/transactions", (req, res) => {
-  const {
-    type,
-    category,
-    amount,
-    description,
-    payment_method,
-    reference_id,
-    reference_type,
-    transaction_date,
-    created_by,
-    notes,
-  } = req.body;
-
-  db.run(
-    `INSERT INTO transactions (
-      type, category, amount, description, payment_method,
-      reference_id, reference_type, transaction_date, created_by, notes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      type,
-      category,
-      amount,
-      description,
-      payment_method,
-      reference_id,
-      reference_type,
-      transaction_date,
-      created_by,
-      notes,
-    ],
-    function (err) {
-      if (err) {
-        return res
-          .status(500)
-          .json({ error: "Error al registrar transacción" });
+/**
+ * @openapi
+ * /api/finance/transactions:
+ *   post:
+ *     summary: Crear nueva transacción
+ *     tags:
+ *       - Finanzas
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - type
+ *               - category
+ *               - amount
+ *               - description
+ *               - transaction_date
+ *             properties:
+ *               type:
+ *                 type: string
+ *               category:
+ *                 type: string
+ *               amount:
+ *                 type: number
+ *               description:
+ *                 type: string
+ *               payment_method:
+ *                 type: string
+ *               transaction_date:
+ *                 type: string
+ *               reference_id:
+ *                 type: integer
+ *               reference_type:
+ *                 type: string
+ *               notes:
+ *                 type: string
+ *     responses:
+ *       201:
+ *         description: Transacción creada exitosamente
+ *       400:
+ *         description: Validación fallida
+ */
+// POST - Crear nueva transacción
+router.post(
+  "/transactions",
+  [
+    body("type").notEmpty().withMessage("Tipo requerido"),
+    body("category").notEmpty().withMessage("Categoría requerida"),
+    body("amount")
+      .isFloat({ min: 0 })
+      .withMessage("Cantidad debe ser mayor a 0"),
+    body("description").notEmpty().withMessage("Descripción requerida"),
+    body("transaction_date").notEmpty().withMessage("Fecha requerida"),
+  ],
+  async (req: Request, res: Response) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
       }
-      res
-        .status(201)
-        .json({
-          message: "Transacción registrada exitosamente",
-          id: this.lastID,
-        });
+
+      const {
+        type,
+        category,
+        amount,
+        description,
+        payment_method,
+        transaction_date,
+        reference_id,
+        reference_type,
+        notes,
+      } = req.body;
+
+      const result = await pool.query(
+        `INSERT INTO transactions (
+          type, category, amount, description, payment_method,
+          transaction_date, reference_id, reference_type, created_by, notes
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        RETURNING id`,
+        [
+          type,
+          category,
+          amount,
+          description,
+          payment_method,
+          transaction_date,
+          reference_id || null,
+          reference_type || null,
+          "admin",
+          notes,
+        ],
+      );
+
+      res.status(201).json({
+        message: "Transacción creada exitosamente",
+        id: result.rows[0].id,
+      });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: "Error al crear transacción" });
     }
-  );
-});
+  },
+);
 
-// GET - Resumen financiero
-router.get("/summary", (req, res) => {
-  const { start_date, end_date } = req.query;
+/**
+ * @openapi
+ * /api/finance/summary:
+ *   get:
+ *     summary: Obtener resumen financiero
+ *     tags:
+ *       - Finanzas
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Resumen financiero con ingresos, gastos y balance
+ */
+// GET - Obtener resumen financiero
+router.get("/summary", async (req: Request, res: Response) => {
+  try {
+    const incomesResult = await pool.query(
+      `SELECT COALESCE(SUM(amount), 0) as total FROM transactions WHERE type = 'income'`,
+    );
+    const expensesResult = await pool.query(
+      `SELECT COALESCE(SUM(amount), 0) as total FROM transactions WHERE type = 'expense'`,
+    );
+    const transactionsResult = await pool.query(
+      `SELECT COUNT(*) as count FROM transactions`,
+    );
 
-  let dateFilter = "";
-  const params: any[] = [];
+    const incomes = parseFloat(incomesResult.rows[0].total);
+    const expenses = parseFloat(expensesResult.rows[0].total);
+    const balance = incomes - expenses;
+    const transactionCount = parseInt(transactionsResult.rows[0].count);
 
-  if (start_date && end_date) {
-    dateFilter = " AND transaction_date BETWEEN ? AND ?";
-    params.push(start_date, end_date);
+    res.json({
+      total_incomes: incomes,
+      total_expenses: expenses,
+      balance: balance,
+      total_transactions: transactionCount,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al obtener resumen financiero" });
   }
-
-  db.get(
-    `SELECT 
-      SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) as total_income,
-      SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) as total_expenses,
-      SUM(CASE WHEN type = 'income' THEN amount ELSE -amount END) as net_balance,
-      COUNT(*) as total_transactions
-    FROM transactions
-    WHERE 1=1 ${dateFilter}`,
-    params,
-    (err, row) => {
-      if (err) {
-        return res.status(500).json({ error: "Database error" });
-      }
-      res.json(row);
-    }
-  );
 });
 
-// GET - Ingresos por categoría
-router.get("/income-by-category", (req, res) => {
-  const { start_date, end_date } = req.query;
+/**
+ * @openapi
+ * /api/finance/reports/{type}:
+ *   get:
+ *     summary: Obtener reportes por tipo
+ *     tags:
+ *       - Finanzas
+ *     parameters:
+ *       - in: path
+ *         name: type
+ *         required: true
+ *         schema:
+ *           type: string
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Reporte financiero por tipo
+ */
+// GET - Obtener reportes por tipo
+router.get("/reports/:type", async (req: Request, res: Response) => {
+  try {
+    const { type } = req.params;
 
-  let dateFilter = "";
-  const params: any[] = [];
+    const result = await pool.query(
+      `SELECT
+        category,
+        COUNT(*) as transaction_count,
+        SUM(amount) as total_amount
+      FROM transactions
+      WHERE type = $1
+      GROUP BY category
+      ORDER BY total_amount DESC`,
+      [type],
+    );
 
-  if (start_date && end_date) {
-    dateFilter = " AND transaction_date BETWEEN ? AND ?";
-    params.push(start_date, end_date);
+    res.json({
+      report_type: type,
+      data: result.rows,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al obtener reporte" });
   }
-
-  db.all(
-    `SELECT category, SUM(amount) as total
-    FROM transactions
-    WHERE type = 'income' ${dateFilter}
-    GROUP BY category
-    ORDER BY total DESC`,
-    params,
-    (err, rows) => {
-      if (err) {
-        return res.status(500).json({ error: "Database error" });
-      }
-      res.json(rows);
-    }
-  );
-});
-
-// GET - Gastos por categoría
-router.get("/expenses-by-category", (req, res) => {
-  const { start_date, end_date } = req.query;
-
-  let dateFilter = "";
-  const params: any[] = [];
-
-  if (start_date && end_date) {
-    dateFilter = " AND transaction_date BETWEEN ? AND ?";
-    params.push(start_date, end_date);
-  }
-
-  db.all(
-    `SELECT category, SUM(amount) as total
-    FROM transactions
-    WHERE type = 'expense' ${dateFilter}
-    GROUP BY category
-    ORDER BY total DESC`,
-    params,
-    (err, rows) => {
-      if (err) {
-        return res.status(500).json({ error: "Database error" });
-      }
-      res.json(rows);
-    }
-  );
-});
-
-// DELETE - Eliminar transacción
-router.delete("/transactions/:id", (req, res) => {
-  const { id } = req.params;
-
-  db.run("DELETE FROM transactions WHERE id = ?", [id], function (err) {
-    if (err) {
-      return res.status(500).json({ error: "Error al eliminar transacción" });
-    }
-    res.json({ message: "Transacción eliminada exitosamente" });
-  });
 });
 
 export default router;

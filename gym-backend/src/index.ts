@@ -11,6 +11,8 @@ import machineRoutes from "./routes/machine.routes";
 import financeRoutes from "./routes/finance.routes";
 import accessRoutes from "./routes/access.routes";
 import dashboardRoutes from "./routes/dashboard.routes";
+import swaggerUi from "swagger-ui-express";
+import swaggerSpec from "./swagger";
 
 dotenv.config();
 
@@ -22,7 +24,7 @@ app.use(
   cors({
     origin: process.env.CORS_ORIGIN || "http://localhost:3000",
     credentials: true,
-  })
+  }),
 );
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -37,6 +39,9 @@ app.use("/api/machines", machineRoutes);
 app.use("/api/finances", financeRoutes);
 app.use("/api/access", accessRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+
+// Swagger documentation
+app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 // Health check
 app.get("/api/health", (req, res) => {

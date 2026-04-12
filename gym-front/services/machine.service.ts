@@ -42,7 +42,7 @@ export const machineService = {
   },
 
   create: async (
-    data: Partial<Machine>
+    data: Partial<Machine>,
   ): Promise<{ id: number; message: string }> => {
     const response = await api.post("/machines", data);
     return response.data;
@@ -50,7 +50,7 @@ export const machineService = {
 
   update: async (
     id: number,
-    data: Partial<Machine>
+    data: Partial<Machine>,
   ): Promise<{ message: string }> => {
     const response = await api.put(`/machines/${id}`, data);
     return response.data;
@@ -69,14 +69,14 @@ export const machineService = {
 
   addMaintenance: async (
     machineId: number,
-    data: Partial<MaintenanceRecord>
+    data: Partial<MaintenanceRecord>,
   ): Promise<{ id: number; message: string }> => {
     const response = await api.post(`/machines/${machineId}/maintenance`, data);
     return response.data;
   },
 
   getByStatus: async (status: string): Promise<Machine[]> => {
-    const response = await api.get(`/machines/status/${status}`);
+    const response = await api.get(`/machines?status=${status}`);
     return response.data;
   },
 };

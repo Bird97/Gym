@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import db from "./database";
+import pool from "./database";
 
 export const seedDatabase = async () => {
   console.log("🌱 Seeding database...");
@@ -19,7 +19,7 @@ export const seedDatabase = async () => {
       "Juan González",
       "+57 312 7654321",
       "Asma leve",
-      1,
+      true,
       "2024-01-15",
       "active",
     ],
@@ -33,7 +33,7 @@ export const seedDatabase = async () => {
       "Ana Ruiz",
       "+57 310 1234567",
       "",
-      0,
+      false,
       "2023-11-20",
       "active",
     ],
@@ -47,7 +47,7 @@ export const seedDatabase = async () => {
       "Pedro Martínez",
       "+57 315 0987654",
       "",
-      0,
+      false,
       "2024-06-10",
       "active",
     ],
@@ -61,18 +61,23 @@ export const seedDatabase = async () => {
       "Rosa Torres",
       "+57 318 8765432",
       "Diabetes tipo 2",
-      1,
+      true,
       "2024-03-05",
       "expired",
     ],
   ];
 
-  for (const client of clients) {
-    db.run(
-      `INSERT INTO clients (name, email, phone, date_of_birth, gender, address, emergency_contact, emergency_phone, health_issues, has_health_issues, join_date, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      client
-    );
+  for (let i = 0; i < clients.length; i++) {
+    const client = clients[i];
+    try {
+      await pool.query(
+        `INSERT INTO clients (name, email, phone, date_of_birth, gender, address, emergency_contact, emergency_phone, health_issues, has_health_issues, join_date, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        client,
+      );
+    } catch (error) {
+      console.error("Error inserting client:", error);
+    }
   }
 
   // Insertar entrenadores de ejemplo
@@ -131,12 +136,17 @@ export const seedDatabase = async () => {
     ],
   ];
 
-  for (const trainer of trainers) {
-    db.run(
-      `INSERT INTO trainers (name, email, phone, specialty, certifications, session_rate, monthly_rate, active_clients, rating, status, image)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      trainer
-    );
+  for (let i = 0; i < trainers.length; i++) {
+    const trainer = trainers[i];
+    try {
+      await pool.query(
+        `INSERT INTO trainers (name, email, phone, specialty, certifications, session_rate, monthly_rate, active_clients, rating, status, image)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        trainer,
+      );
+    } catch (error) {
+      console.error("Error inserting trainer:", error);
+    }
   }
 
   // Insertar planes de membresía
@@ -147,7 +157,7 @@ export const seedDatabase = async () => {
       25000,
       "Acceso ilimitado por 7 días",
       "Acceso al gimnasio, Clases grupales",
-      1,
+      true,
     ],
     [
       "Quincenal",
@@ -155,7 +165,7 @@ export const seedDatabase = async () => {
       45000,
       "Acceso ilimitado por 15 días",
       "Acceso al gimnasio, Clases grupales, Asesoría básica",
-      1,
+      true,
     ],
     [
       "Mensual",
@@ -163,7 +173,7 @@ export const seedDatabase = async () => {
       80000,
       "Acceso ilimitado por 1 mes",
       "Acceso al gimnasio, Clases grupales, Asesoría nutricional, 1 sesión personal",
-      1,
+      true,
     ],
     [
       "Trimestral",
@@ -171,7 +181,7 @@ export const seedDatabase = async () => {
       210000,
       "Acceso ilimitado por 3 meses",
       "Todo lo anterior, 3 sesiones personales, Descuento en productos",
-      1,
+      true,
     ],
     [
       "Anual",
@@ -179,16 +189,21 @@ export const seedDatabase = async () => {
       720000,
       "Acceso ilimitado por 1 año",
       "Todo lo anterior, Entrenamiento personalizado, Invitado gratis 1 vez al mes",
-      1,
+      true,
     ],
   ];
 
-  for (const plan of plans) {
-    db.run(
-      `INSERT INTO membership_plans (name, duration_days, price, description, features, is_active)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      plan
-    );
+  for (let i = 0; i < plans.length; i++) {
+    const plan = plans[i];
+    try {
+      await pool.query(
+        `INSERT INTO membership_plans (name, duration_days, price, description, features, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        plan,
+      );
+    } catch (error) {
+      console.error("Error inserting plan:", error);
+    }
   }
 
   // Insertar inventario
@@ -250,12 +265,17 @@ export const seedDatabase = async () => {
     ],
   ];
 
-  for (const item of inventory) {
-    db.run(
-      `INSERT INTO inventory (name, category, quantity, unit, min_stock, price, supplier, last_purchase_date, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      item
-    );
+  for (let i = 0; i < inventory.length; i++) {
+    const item = inventory[i];
+    try {
+      await pool.query(
+        `INSERT INTO inventory (name, category, quantity, unit, min_stock, price, supplier, last_purchase_date, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        item,
+      );
+    } catch (error) {
+      console.error("Error inserting inventory item:", error);
+    }
   }
 
   // Insertar máquinas
@@ -318,12 +338,17 @@ export const seedDatabase = async () => {
     ],
   ];
 
-  for (const machine of machines) {
-    db.run(
-      `INSERT INTO machines (name, category, brand, model, purchase_date, purchase_price, status, last_maintenance_date, next_maintenance_date, maintenance_notes, location, serial_number)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      machine
-    );
+  for (let i = 0; i < machines.length; i++) {
+    const machine = machines[i];
+    try {
+      await pool.query(
+        `INSERT INTO machines (name, category, brand, model, purchase_date, purchase_price, status, last_maintenance_date, next_maintenance_date, maintenance_notes, location, serial_number)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        machine,
+      );
+    } catch (error) {
+      console.error("Error inserting machine:", error);
+    }
   }
 
   console.log("✅ Database seeded successfully");

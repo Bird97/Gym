@@ -16,8 +16,9 @@ export interface InventoryItem {
 }
 
 export const inventoryService = {
-  getAll: async (): Promise<InventoryItem[]> => {
-    const response = await api.get("/inventory");
+  getAll: async (lowStock?: boolean): Promise<InventoryItem[]> => {
+    const params = lowStock ? "?low_stock=true" : "";
+    const response = await api.get(`/inventory${params}`);
     return response.data;
   },
 
@@ -27,7 +28,7 @@ export const inventoryService = {
   },
 
   create: async (
-    data: Partial<InventoryItem>
+    data: Partial<InventoryItem>,
   ): Promise<{ id: number; message: string }> => {
     const response = await api.post("/inventory", data);
     return response.data;
@@ -35,7 +36,7 @@ export const inventoryService = {
 
   update: async (
     id: number,
-    data: Partial<InventoryItem>
+    data: Partial<InventoryItem>,
   ): Promise<{ message: string }> => {
     const response = await api.put(`/inventory/${id}`, data);
     return response.data;
@@ -47,7 +48,7 @@ export const inventoryService = {
   },
 
   getLowStock: async (): Promise<InventoryItem[]> => {
-    const response = await api.get("/inventory/low-stock");
+    const response = await api.get("/inventory?low_stock=true");
     return response.data;
   },
 };

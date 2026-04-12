@@ -27,58 +27,34 @@ export interface FinancialSummary {
 
 export const financeService = {
   getAll: async (): Promise<Transaction[]> => {
-    const response = await api.get("/finances");
-    return response.data;
-  },
-
-  getById: async (id: number): Promise<Transaction> => {
-    const response = await api.get(`/finances/${id}`);
+    const response = await api.get("/finances/transactions");
     return response.data;
   },
 
   create: async (
-    data: Partial<Transaction>
+    data: Partial<Transaction>,
   ): Promise<{ id: number; message: string }> => {
-    const response = await api.post("/finances", data);
+    const response = await api.post("/finances/transactions", data);
     return response.data;
   },
 
-  update: async (
-    id: number,
-    data: Partial<Transaction>
-  ): Promise<{ message: string }> => {
-    const response = await api.put(`/finances/${id}`, data);
-    return response.data;
-  },
-
-  delete: async (id: number): Promise<{ message: string }> => {
-    const response = await api.delete(`/finances/${id}`);
-    return response.data;
-  },
-
-  getSummary: async (
-    startDate?: string,
-    endDate?: string
-  ): Promise<FinancialSummary> => {
-    const params = new URLSearchParams();
-    if (startDate) params.append("startDate", startDate);
-    if (endDate) params.append("endDate", endDate);
-
-    const response = await api.get(`/finances/summary?${params.toString()}`);
+  getSummary: async (): Promise<FinancialSummary> => {
+    const response = await api.get("/finances/summary");
     return response.data;
   },
 
   getByType: async (type: "income" | "expense"): Promise<Transaction[]> => {
-    const response = await api.get(`/finances/type/${type}`);
-    return response.data;
+    const response = await api.get("/finances/reports/" + type);
+    const data = (response.data as any).data || [];
+    return data;
   },
 
   getByDateRange: async (
     startDate: string,
-    endDate: string
+    endDate: string,
   ): Promise<Transaction[]> => {
     const response = await api.get(
-      `/finances/range?start=${startDate}&end=${endDate}`
+      `/finances/transactions?start_date=${startDate}&end_date=${endDate}`,
     );
     return response.data;
   },

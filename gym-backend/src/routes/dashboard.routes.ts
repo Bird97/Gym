@@ -1,212 +1,177 @@
-import { Router } from "express";
-import db from "../database";
+import { Router, Request, Response } from "express";
+import pool from "../database";
 import { authenticateToken } from "../middlewares/auth.middleware";
 
 const router = Router();
+
+// Todas las rutas requieren autenticación
 router.use(authenticateToken);
 
-// GET - Estadísticas generales del dashboard
-router.get("/stats", (req, res) => {
-  const today = new Date().toISOString().split("T")[0];
-  const firstDayOfMonth = new Date(
-    new Date().getFullYear(),
-    new Date().getMonth(),
-    1
-  )
-    .toISOString()
-    .split("T")[0];
+/**
+ * @openapi
+ * /api/dashboard:
+ *   get:
+ *     summary: Obtener estadísticas generales del sistema
+ *     tags:
+ *       - Dashboard
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Estadísticas generales
+ */
+// GET - Estadísticas generales
+router.get("/", async (req: Request, res: Response) => {
+  try {
+    const activeClientsResult = await pool.query(
+      `SELECT COUNT(*) as count FROM clients WHERE status = 'active'`,
+    );
 
-  // Ejecutar múltiples queries para obtener estadísticas
-  Promise.all([
-    // Total de clientes activos
-    new Promise((resolve, reject) => {
-      db.get(
-        "SELECT COUNT(*) as count FROM clients WHERE status = 'active'",
-        [],
-        (err, row: any) => (err ? reject(err) : resolve(row.count))
-      );
-    }),
+    const monthlyRevenueResult = await pool.query(
+      `SELECT COALESCE(SUM(amount), 0) as total FROM transactions
+       WHERE type = 'income' AND transaction_date >= CURRENT_DATE - INTERVAL '30 days'`,
+    );
 
-    // Clientes activos hoy
-    new Promise((resolve, reject) => {
-      db.get(
-        "SELECT COUNT(DISTINCT client_id) as count FROM access_logs WHERE DATE(entry_time) = ?",
-        [today],
-        (err, row: any) => (err ? reject(err) : resolve(row.count))
-      );
-    }),
+    const totalMembershipsResult = await pool.query(
+      `SELECT COUNT(*) as count FROM client_memberships WHERE status = 'active'`,
+    );
 
-    // Total entrenadores activos
-    new Promise((resolve, reject) => {
-      db.get(
-        "SELECT COUNT(*) as count FROM trainers WHERE status = 'active'",
-        [],
-        (err, row: any) => (err ? reject(err) : resolve(row.count))
-      );
-    }),
+    const trainersResult = await pool.query(
+      `SELECT COUNT(*) as count FROM trainers WHERE status = 'active'`,
+    );
 
-    // Ingresos del mes
-    new Promise((resolve, reject) => {
-      db.get(
-        "SELECT SUM(amount) as total FROM transactions WHERE type = 'income' AND transaction_date >= ?",
-        [firstDayOfMonth],
-        (err, row: any) => (err ? reject(err) : resolve(row.total || 0))
-      );
-    }),
+    const machinesResult = await pool.query(
+      `SELECT COUNT(*) as count FROM machines WHERE status = 'operational'`,
+    );
 
-    // Gastos del mes
-    new Promise((resolve, reject) => {
-      db.get(
-        "SELECT SUM(amount) as total FROM transactions WHERE type = 'expense' AND transaction_date >= ?",
-        [firstDayOfMonth],
-        (err, row: any) => (err ? reject(err) : resolve(row.total || 0))
-      );
-    }),
-
-    // Membresías por vencer (próximos 7 días)
-    new Promise((resolve, reject) => {
-      const nextWeek = new Date();
-      nextWeek.setDate(nextWeek.getDate() + 7);
-      db.get(
-        "SELECT COUNT(*) as count FROM client_memberships WHERE status = 'active' AND end_date BETWEEN ? AND ?",
-        [today, nextWeek.toISOString().split("T")[0]],
-        (err, row: any) => (err ? reject(err) : resolve(row.count))
-      );
-    }),
-
-    // Items de inventario con stock bajo
-    new Promise((resolve, reject) => {
-      db.get(
-        "SELECT COUNT(*) as count FROM inventory WHERE quantity <= min_stock",
-        [],
-        (err, row: any) => (err ? reject(err) : resolve(row.count))
-      );
-    }),
-
-    // Máquinas que requieren mantenimiento
-    new Promise((resolve, reject) => {
-      db.get(
-        "SELECT COUNT(*) as count FROM machines WHERE next_maintenance_date <= ?",
-        [today],
-        (err, row: any) => (err ? reject(err) : resolve(row.count))
-      );
-    }),
-  ])
-    .then(
-      ([
-        totalClients,
-        activeToday,
-        totalTrainers,
-        monthIncome,
-        monthExpenses,
-        expiringMemberships,
-        lowStockItems,
-        maintenanceNeeded,
-      ]) => {
-        res.json({
-          totalClients,
-          activeToday,
-          totalTrainers,
-          monthIncome,
-          monthExpenses,
-          netIncome: (monthIncome as number) - (monthExpenses as number),
-          expiringMemberships,
-          lowStockItems,
-          maintenanceNeeded,
-        });
-      }
-    )
-    .catch((err) => {
-      console.error("Error fetching dashboard stats:", err);
-      res.status(500).json({ error: "Error al obtener estadísticas" });
+    res.json({
+      active_clients: parseInt(activeClientsResult.rows[0].count),
+      monthly_revenue: parseFloat(monthlyRevenueResult.rows[0].total),
+      active_memberships: parseInt(totalMembershipsResult.rows[0].count),
+      active_trainers: parseInt(trainersResult.rows[0].count),
+      operational_machines: parseInt(machinesResult.rows[0].count),
     });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al obtener estadísticas" });
+  }
 });
 
-// GET - Ingresos por mes (últimos 12 meses)
-router.get("/revenue-chart", (req, res) => {
-  db.all(
-    `SELECT 
-      strftime('%Y-%m', transaction_date) as month,
-      SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) as income,
-      SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) as expenses
-    FROM transactions
-    WHERE transaction_date >= date('now', '-12 months')
-    GROUP BY month
-    ORDER BY month ASC`,
-    [],
-    (err, rows) => {
-      if (err) {
-        return res.status(500).json({ error: "Database error" });
-      }
-      res.json(rows);
-    }
-  );
+/**
+ * @openapi
+ * /api/dashboard/stats:
+ *   get:
+ *     summary: Obtener métricas del sistema
+ *     tags:
+ *       - Dashboard
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Métricas del sistema
+ */
+// GET - Métricas del sistema
+router.get("/stats", async (req: Request, res: Response) => {
+  try {
+    const totalClientsResult = await pool.query(
+      `SELECT COUNT(*) as count FROM clients`,
+    );
+
+    const totalRevenueResult = await pool.query(
+      `SELECT COALESCE(SUM(amount), 0) as total FROM transactions WHERE type = 'income'`,
+    );
+
+    const totalExpensesResult = await pool.query(
+      `SELECT COALESCE(SUM(amount), 0) as total FROM transactions WHERE type = 'expense'`,
+    );
+
+    const accessLogsResult = await pool.query(
+      `SELECT COUNT(*) as count FROM access_logs WHERE entry_time >= CURRENT_DATE`,
+    );
+
+    const totalInventoryResult = await pool.query(
+      `SELECT COUNT(*) as count FROM inventory`,
+    );
+
+    const lowStockItemsResult = await pool.query(
+      `SELECT COUNT(*) as count FROM inventory WHERE quantity <= min_stock`,
+    );
+
+    const totalRevenue = parseFloat(totalRevenueResult.rows[0].total);
+    const totalExpenses = parseFloat(totalExpensesResult.rows[0].total);
+
+    res.json({
+      total_clients: parseInt(totalClientsResult.rows[0].count),
+      total_revenue: totalRevenue,
+      total_expenses: totalExpenses,
+      balance: totalRevenue - totalExpenses,
+      today_access_logs: parseInt(accessLogsResult.rows[0].count),
+      total_inventory_items: parseInt(totalInventoryResult.rows[0].count),
+      low_stock_items: parseInt(lowStockItemsResult.rows[0].count),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al obtener métricas" });
+  }
 });
 
-// GET - Actividad reciente
-router.get("/recent-activity", (req, res) => {
-  const limit = req.query.limit || 10;
+/**
+ * @openapi
+ * /api/dashboard/charts:
+ *   get:
+ *     summary: Obtener datos para gráficos
+ *     tags:
+ *       - Dashboard
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Datos para gráficos
+ */
+// GET - Datos para gráficos
+router.get("/charts", async (req: Request, res: Response) => {
+  try {
+    const monthlyRevenueResult = await pool.query(
+      `SELECT DATE_TRUNC('month', transaction_date) as month,
+              SUM(amount) as total
+       FROM transactions
+       WHERE type = 'income' AND transaction_date >= CURRENT_DATE - INTERVAL '12 months'
+       GROUP BY DATE_TRUNC('month', transaction_date)
+       ORDER BY month DESC`,
+    );
 
-  db.all(
-    `SELECT 
-      'access' as type,
-      c.name as client_name,
-      datetime(al.entry_time) as timestamp,
-      'Entrada al gimnasio' as description
-    FROM access_logs al
-    JOIN clients c ON al.client_id = c.id
-    WHERE DATE(al.entry_time) = DATE('now')
-    
-    UNION ALL
-    
-    SELECT 
-      'membership' as type,
-      c.name as client_name,
-      datetime(cm.created_at) as timestamp,
-      'Nueva membresía: ' || mp.name as description
-    FROM client_memberships cm
-    JOIN clients c ON cm.client_id = c.id
-    JOIN membership_plans mp ON cm.plan_id = mp.id
-    WHERE DATE(cm.created_at) = DATE('now')
-    
-    ORDER BY timestamp DESC
-    LIMIT ?`,
-    [limit],
-    (err, rows) => {
-      if (err) {
-        return res.status(500).json({ error: "Database error" });
-      }
-      res.json(rows);
-    }
-  );
-});
+    const membershipStatusResult = await pool.query(
+      `SELECT status, COUNT(*) as count
+       FROM client_memberships
+       GROUP BY status`,
+    );
 
-// GET - Top clientes por asistencia
-router.get("/top-clients", (req, res) => {
-  const limit = req.query.limit || 5;
-  const days = req.query.days || 30;
+    const categoryRevenueResult = await pool.query(
+      `SELECT category, SUM(amount) as total
+       FROM transactions
+       WHERE type = 'income'
+       GROUP BY category
+       ORDER BY total DESC`,
+    );
 
-  db.all(
-    `SELECT 
-      c.id,
-      c.name,
-      c.email,
-      COUNT(*) as visits,
-      AVG(al.duration_minutes) as avg_duration
-    FROM access_logs al
-    JOIN clients c ON al.client_id = c.id
-    WHERE al.entry_time >= datetime('now', '-${days} days')
-    GROUP BY c.id
-    ORDER BY visits DESC
-    LIMIT ?`,
-    [limit],
-    (err, rows) => {
-      if (err) {
-        return res.status(500).json({ error: "Database error" });
-      }
-      res.json(rows);
-    }
-  );
+    const clientGrowthResult = await pool.query(
+      `SELECT DATE_TRUNC('month', join_date) as month, COUNT(*) as count
+       FROM clients
+       WHERE join_date >= CURRENT_DATE - INTERVAL '12 months'
+       GROUP BY DATE_TRUNC('month', join_date)
+       ORDER BY month DESC`,
+    );
+
+    res.json({
+      monthly_revenue: monthlyRevenueResult.rows,
+      membership_status: membershipStatusResult.rows,
+      category_revenue: categoryRevenueResult.rows,
+      client_growth: clientGrowthResult.rows,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al obtener datos de gráficos" });
+  }
 });
 
 export default router;

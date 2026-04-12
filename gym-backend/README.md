@@ -41,7 +41,11 @@ CORS_ORIGIN=http://localhost:3000
 DATABASE_PATH=./database.sqlite
 ```
 
-## 🚀 Uso
+## � Documentación de la API
+
+La documentación con Swagger/OpenAPI está disponible en `http://localhost:3001/api/docs` una vez que el servidor está en marcha. Se generan automáticamente a partir de comentarios en los archivos de rutas.
+
+## �🚀 Uso
 
 ### Modo desarrollo:
 

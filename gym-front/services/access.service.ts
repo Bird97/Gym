@@ -17,16 +17,11 @@ export const accessService = {
     return response.data;
   },
 
-  getById: async (id: number): Promise<AccessLog> => {
-    const response = await api.get(`/access/${id}`);
-    return response.data;
-  },
-
   registerEntry: async (
     clientId: number,
-    notes?: string
+    notes?: string,
   ): Promise<{ id: number; message: string }> => {
-    const response = await api.post("/access/entry", {
+    const response = await api.post("/access", {
       client_id: clientId,
       notes,
     });
@@ -34,28 +29,24 @@ export const accessService = {
   },
 
   registerExit: async (
-    id: number
-  ): Promise<{ message: string; duration: number }> => {
-    const response = await api.put(`/access/${id}/exit`);
-    return response.data;
-  },
-
-  getActiveClients: async (): Promise<AccessLog[]> => {
-    const response = await api.get("/access/active");
+    id: number,
+    notes?: string,
+  ): Promise<{ message: string; duration_minutes?: number }> => {
+    const response = await api.put(`/access/${id}`, { notes });
     return response.data;
   },
 
   getClientHistory: async (clientId: number): Promise<AccessLog[]> => {
-    const response = await api.get(`/access/client/${clientId}`);
+    const response = await api.get(`/access?client_id=${clientId}`);
     return response.data;
   },
 
   getByDateRange: async (
     startDate: string,
-    endDate: string
+    endDate: string,
   ): Promise<AccessLog[]> => {
     const response = await api.get(
-      `/access/range?start=${startDate}&end=${endDate}`
+      `/access?start_date=${startDate}&end_date=${endDate}`,
     );
     return response.data;
   },

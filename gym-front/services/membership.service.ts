@@ -16,6 +16,8 @@ export interface ClientMembership {
   id: number;
   client_id: number;
   plan_id: number;
+  client_name: string;
+  plan_name: string;
   start_date: string;
   end_date: string;
   status: "active" | "expired" | "cancelled";
@@ -28,7 +30,7 @@ export interface ClientMembership {
 }
 
 export const membershipService = {
-  // Planes de membresía
+  // ===== PLANES =====
   getAllPlans: async (): Promise<MembershipPlan[]> => {
     const response = await api.get("/memberships/plans");
     return response.data;
@@ -40,16 +42,16 @@ export const membershipService = {
   },
 
   createPlan: async (
-    data: Partial<MembershipPlan>
-  ): Promise<{ id: number; message: string }> => {
+    data: Partial<MembershipPlan>,
+  ): Promise<MembershipPlan> => {
     const response = await api.post("/memberships/plans", data);
     return response.data;
   },
 
   updatePlan: async (
     id: number,
-    data: Partial<MembershipPlan>
-  ): Promise<{ message: string }> => {
+    data: Partial<MembershipPlan>,
+  ): Promise<MembershipPlan> => {
     const response = await api.put(`/memberships/plans/${id}`, data);
     return response.data;
   },
@@ -59,35 +61,50 @@ export const membershipService = {
     return response.data;
   },
 
-  // Membresías de clientes
+  // ===== MEMBRESÍAS DE CLIENTES =====
+  getAllMemberships: async (filters?: {
+    client_id?: number;
+    status?: string;
+  }): Promise<ClientMembership[]> => {
+    const params = new URLSearchParams();
+    if (filters?.client_id)
+      params.append("client_id", filters.client_id.toString());
+    if (filters?.status) params.append("status", filters.status);
+
+    const response = await api.get(
+      `/memberships${params.toString() ? `?${params}` : ""}`,
+    );
+    return response.data;
+  },
+
+  getMembershipById: async (id: number): Promise<ClientMembership> => {
+    const response = await api.get(`/memberships/${id}`);
+    return response.data;
+  },
+
   getClientMemberships: async (
-    clientId: number
+    clientId: number,
   ): Promise<ClientMembership[]> => {
-    const response = await api.get(`/memberships/clients/${clientId}`);
+    const response = await api.get(`/memberships?client_id=${clientId}`);
     return response.data;
   },
 
-  getAllMemberships: async (): Promise<ClientMembership[]> => {
-    const response = await api.get("/memberships");
-    return response.data;
-  },
-
-  assignMembership: async (
-    data: Partial<ClientMembership>
-  ): Promise<{ id: number; message: string }> => {
+  createMembership: async (
+    data: Partial<ClientMembership>,
+  ): Promise<ClientMembership> => {
     const response = await api.post("/memberships", data);
     return response.data;
   },
 
   updateMembership: async (
     id: number,
-    data: Partial<ClientMembership>
-  ): Promise<{ message: string }> => {
+    data: Partial<ClientMembership>,
+  ): Promise<ClientMembership> => {
     const response = await api.put(`/memberships/${id}`, data);
     return response.data;
   },
 
-  deleteMembership: async (id: number): Promise<{ message: string }> => {
+  cancelMembership: async (id: number): Promise<{ message: string }> => {
     const response = await api.delete(`/memberships/${id}`);
     return response.data;
   },
